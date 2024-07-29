@@ -25,3 +25,30 @@ With `slogen` an SLO is ten lines of YAML reviewed in a pull request. The tool o
 naming and the consistency between rules, alerts and dashboards, and CI checks the output with
 `promtool` before it ships.
 
+## How burn-rate alerting works
+
+An objective of 99.9% leaves an **error budget** of 0.1% of events over the SLO window (say 30 days).
+The **burn rate** is how fast that budget is being spent: at 1x it runs out exactly at the end of the
+window, at 14.4x it is gone in about two days.
+
+Following the [Google SRE workbook](https://sre.google/workbook/alerting-on-slos/), `slogen` alerts
+when a significant share of the budget is being spent, measured over a long window (precision: no
+alert for a short spike) and confirmed over a short one (the alert resolves soon after the problem
+stops):
+
+| Severity | Long window | Short window | Budget spent in long window | Burn rate (30d window) |
+|----------|-------------|--------------|-----------------------------|------------------------|
+| page     | 1h          | 5m           | 2%                          | 14.4x                  |
+| page     | 6h          | 30m          | 5%                          | 6x                     |
+| ticket   | 1d          | 2h           | 10%                         | 3x                     |
+| ticket   | 3d          | 6h           | 10%                         | 1x                     |
+
+The thresholds are derived from the budget share, `burn rate = budget spent × SLO window / long
+window`, so a 28d window gets 13.44x / 5.6x / 2.8x / 0.93x instead of reusing the 30d numbers. An
+alert fires when the error ratio exceeds `burn rate × error budget` over **both** windows of a pair.
+
+## Quickstart
+
+```sh
+go install github.com/mohamedaminehamdi/slo-as-code/cmd/slogen@latest
+
