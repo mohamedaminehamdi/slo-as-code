@@ -52,3 +52,29 @@ alert fires when the error ratio exceeds `burn rate × error budget` over **both
 ```sh
 go install github.com/mohamedaminehamdi/slo-as-code/cmd/slogen@latest
 
+slogen validate -f examples/
+slogen generate -f examples/ -o out/
+```
+
+Then load the rules and dashboards:
+
+```yaml
+# prometheus.yml
+rule_files:
+  - /etc/prometheus/slo-rules/*.yaml   # out/rules/
+```
+
+```yaml
+# Grafana dashboard provisioning
+apiVersion: 1
+providers:
+  - name: slos
+    folder: SLOs
+    options:
+      path: /var/lib/grafana/dashboards/slos   # out/dashboards/
+```
+
+Each dashboard has a `datasource` variable, so it works with whichever Prometheus data source you
+pick. From a checkout, `make build` produces `bin/slogen` and `make promtool` renders the examples
+and checks them with `promtool` in docker.
+
