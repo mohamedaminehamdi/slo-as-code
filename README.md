@@ -78,3 +78,31 @@ Each dashboard has a `datasource` variable, so it works with whichever Prometheu
 pick. From a checkout, `make build` produces `bin/slogen` and `make promtool` renders the examples
 and checks them with `promtool` in docker.
 
+## Spec reference
+
+One file per service. `-f` takes a file or a directory, searched recursively for `*.yaml` / `*.yml`.
+
+```yaml
+service: checkout-api            # required; lowercase, digits, - and _; at most 36 chars
+labels:                          # optional; added to every recorded series and alert
+  team: payments
+slos:
+  - name: availability           # required; unique within the service
+    description: Requests served without a 5xx error.   # optional; shown on the dashboard
+    objective: 99.9              # required; percent of good events, 0 < objective < 100
+    window: 30d                  # optional; SLO period, default 30d, at least 7d (m, h, d or w)
+    sli:                         # required: total, plus exactly one of errors or good
+      errors: sum(rate(http_requests_total{job="checkout-api",code=~"5.."}[{{.window}}]))
+      total: sum(rate(http_requests_total{job="checkout-api"}[{{.window}}]))
+      # good: sum(rate(http_request_duration_seconds_bucket{le="0.3"}[{{.window}}]))
+    labels:                      # optional; merged over the service labels
+      tier: "1"
+    alerting:                    # optional
+      name: CheckoutApiAvailabilityErrorBudgetBurn   # default: <Service><Slo>ErrorBudgetBurn
+      runbook_url: https://runbooks.example.com/checkout-api/availability
+      page:
+        labels: {severity: critical, route: payments-oncall}   # default severity: page
+      ticket:
+        labels: {severity: warning, route: payments-backlog}   # default severity: ticket
+```
+
