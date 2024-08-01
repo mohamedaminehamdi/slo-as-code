@@ -106,3 +106,27 @@ slos:
         labels: {severity: warning, route: payments-backlog}   # default severity: ticket
 ```
 
+`{{.window}}` is replaced with each window (`5m`, `30m`, `1h`, ...), so it belongs inside the range
+selector of `rate()` / `increase()`. Validation rejects queries that do not use it.
+
+Validation reports every problem at once, pointing at the file, line and field:
+
+```console
+$ slogen validate -f slos/
+slos/broken.yaml:1: service: must be lowercase letters, digits, '-' or '_', starting with a letter, got "Checkout"
+slos/broken.yaml:3: labels.slo_name: label name is reserved
+slos/broken.yaml:6: slos[0].objective: must be a percentage between 0 and 100 (exclusive), got 100
+slos/broken.yaml:7: slos[0].window: must be at least 7d, got 2d
+slos/broken.yaml:9: slos[0].sli.good: must use the {{.window}} placeholder as its range, e.g. rate(http_requests_total[{{.window}}])
+slos/broken.yaml:8: slos[0].sli.total: is required
+slos/typo.yaml:4: unknown field "objectve"
+```
+
+The [examples](examples/) cover an HTTP API availability SLO, a latency SLO built from histogram
+buckets (with a 28d window), and a queue consumer that relies on all the defaults.
+
+## Example output
+
+For each SLO, `out/rules/<service>.yaml` gets one rule group
+([full file](internal/generate/testdata/checkout-api.rules.yaml)):
+
