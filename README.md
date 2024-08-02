@@ -130,3 +130,36 @@ buckets (with a 28d window), and a queue consumer that relies on all the default
 For each SLO, `out/rules/<service>.yaml` gets one rule group
 ([full file](internal/generate/testdata/checkout-api.rules.yaml)):
 
+| Rule | What it records |
+|------|-----------------|
+| `slo:sli_error:ratio_rate{5m,30m,1h,2h,6h,1d,3d}` | error ratio over each alerting window, from the SLI queries |
+| `slo:sli_error:ratio_rate30d` (the SLO window) | average of the 5m error ratio over the window |
+| `slo:error_budget_remaining:ratio` | `1 - error ratio / error budget`; below 0 means the SLO is breached |
+| alert, `severity: page` / `ticket` | multi-window, multi-burn-rate conditions from the table above |
+
+Every series carries `slo_service` and `slo_name` labels plus the spec labels. The page alert for
+`checkout-api`:
+
+```yaml
+- alert: CheckoutApiAvailabilityErrorBudgetBurn
+  expr: |-
+    (
+      slo:sli_error:ratio_rate1h{slo_service="checkout-api",slo_name="availability"} > (14.4 * 0.001)
+    and
+      slo:sli_error:ratio_rate5m{slo_service="checkout-api",slo_name="availability"} > (14.4 * 0.001)
+    )
+    or
+    (
+      slo:sli_error:ratio_rate6h{slo_service="checkout-api",slo_name="availability"} > (6 * 0.001)
+    and
+      slo:sli_error:ratio_rate30m{slo_service="checkout-api",slo_name="availability"} > (6 * 0.001)
+    )
+  labels:
+    route: payments-oncall
+    severity: critical
+  annotations:
+    description: 'Error budget burn rate is above 14.4x over 1h/5m (2% of budget in 1h) or 6x over 6h/30m (5% of budget in 6h). Objective: 99.9% over 30d.'
+    runbook_url: https://runbooks.example.com/checkout-api/availability
+    summary: checkout-api availability SLO is burning its error budget too fast
+```
+
