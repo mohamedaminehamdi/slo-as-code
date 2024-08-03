@@ -163,3 +163,30 @@ Every series carries `slo_service` and `slo_name` labels plus the spec labels. T
     summary: checkout-api availability SLO is burning its error budget too fast
 ```
 
+`out/dashboards/<service>.json` ([example](internal/generate/testdata/search-api.dashboard.json)) has
+one row per SLO with:
+
+- **SLI** and **Error budget remaining** stats over the SLO window, coloured against the objective;
+- **SLI** over time (5m and 1h), with the objective as a dashed line;
+- **Burn rate** over 1h, 6h, 1d and 3d, with a dashed line at every alert threshold.
+
+## Design decisions
+
+- **Budget share, not fixed multipliers.** Burn-rate thresholds are computed from the share of the
+  budget each alert tolerates, so non-30d windows stay correct.
+- **One rule group per SLO, recordings first.** Rules in a group run in order, so alerts always
+  read ratios from the same evaluation. Separate groups keep SLOs independent.
+- **The window is in the metric name** (`ratio_rate5m`), and the SLO is in the `slo_service` /
+  `slo_name` labels, which specs cannot override. Queries and dashboards select by both.
+- **SLO-window ratio as an average of 5m ratios.** `rate()` over 30 days of raw samples is expensive
+  to evaluate every minute. Averaging the 5m recording is cheap, at the cost of weighting quiet and
+  busy periods equally.
+- **Strict, complete validation.** Unknown fields are errors (typos do not silently disable
+  anything), every problem is reported in one run, and each error carries a file, line and field
+  path. Nothing is written unless every spec is valid.
+- **Tested against Prometheus itself.** Golden files pin the exact output; CI runs
+  `promtool check rules --lint-fatal` on it and a `promtool test rules` suite
+  ([checkout-api.promtool.yaml](internal/generate/testdata/checkout-api.promtool.yaml)) that feeds
+  synthetic traffic and asserts which alerts fire at 20x, 5x and 0.5x burn.
+- **Small surface.** Standard library plus `gopkg.in/yaml.v3`; `flag` is enough for two commands.
+
