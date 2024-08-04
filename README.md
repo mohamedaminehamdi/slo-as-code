@@ -190,3 +190,23 @@ one row per SLO with:
   synthetic traffic and asserts which alerts fire at 20x, 5x and 0.5x burn.
 - **Small surface.** Standard library plus `gopkg.in/yaml.v3`; `flag` is enough for two commands.
 
+## Development
+
+```sh
+make test      # go test -race ./... (unit, table and golden-file tests)
+make lint      # golangci-lint in docker
+make promtool  # render examples, promtool check rules + alert unit tests (docker)
+make golden    # rewrite golden files after an intentional output change
+```
+
+## Roadmap
+
+- PromQL syntax checks during `validate` (today `promtool` catches them in CI).
+- `slogen diff` / `--check` to fail CI when committed output is stale.
+- Traffic-weighted SLO-window ratio (record numerator and denominator separately).
+- Time-slice SLIs (e.g. "minutes with p99 under 300ms") and freshness SLIs for queues.
+- Optional output as `PrometheusRule` objects for the Prometheus Operator.
+
+## License
+
+[MIT](LICENSE)
