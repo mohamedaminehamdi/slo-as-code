@@ -24,3 +24,46 @@ Usage:
   slogen generate -f <file|dir> [-o <dir>]   write <dir>/rules/*.yaml and <dir>/dashboards/*.json
   slogen version
 
+Exit status is 1 if a spec is invalid and 2 on usage errors.
+`
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	cmd, args := args[0], args[1:]
+	fs := flag.NewFlagSet("slogen "+cmd, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	in := fs.String("f", "", "spec file or directory (required)")
+	var out *string
+	switch cmd {
+	case "validate":
+	case "generate":
+		out = fs.String("o", "out", "output directory")
+	case "version":
+		fmt.Fprintln(stdout, version)
+		return 0
+	case "help", "-h", "-help", "--help":
+		fmt.Fprint(stdout, usage)
+		return 0
+	default:
+		fmt.Fprintf(stderr, "slogen: unknown command %q\n\n%s", cmd, usage)
+		return 2
+	}
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if *in == "" || fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "slogen %s: -f is required and no positional arguments are accepted\n", cmd)
+		fs.Usage()
+		return 2
+	}
+
