@@ -67,3 +67,23 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	svcs, err := spec.Load(*in)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if out == nil {
+		n := 0
+		for _, s := range svcs {
+			n += len(s.SLOs)
+		}
+		fmt.Fprintf(stdout, "ok: %d services, %d SLOs\n", len(svcs), n)
+		return 0
+	}
+	if err := write(svcs, *out, stdout); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
+}
+
