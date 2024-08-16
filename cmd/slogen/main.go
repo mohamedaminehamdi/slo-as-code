@@ -87,3 +87,37 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// write renders every service before writing anything, so a failure leaves
+// the output directory untouched.
+func write(svcs []*spec.Service, dir string, stdout io.Writer) error {
+	type file struct {
+		path string
+		data []byte
+	}
+	var files []file
+	for _, s := range svcs {
+		rules, err := generate.Rules(s)
+		if err != nil {
+			return err
+		}
+		dash, err := generate.Dashboard(s)
+		if err != nil {
+			return err
+		}
+		files = append(files,
+			file{filepath.Join(dir, "rules", s.Service+".yaml"), rules},
+			file{filepath.Join(dir, "dashboards", s.Service+".json"), dash})
+	}
+	for _, sub := range []string{"rules", "dashboards"} {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+			return err
+		}
+	}
+	for _, f := range files {
+		if err := os.WriteFile(f.path, f.data, 0o644); err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, "wrote", f.path)
+	}
+	return nil
+}
