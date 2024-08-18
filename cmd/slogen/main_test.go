@@ -47,3 +47,10 @@ func TestRun(t *testing.T) {
 		})
 	}
 
+	// generate writes one rule file and one dashboard per service.
+	for _, f := range []string{"rules/search-api.yaml", "dashboards/search-api.json", "rules/order-events-consumer.yaml"} {
+		if info, err := os.Stat(filepath.Join(out, f)); err != nil || info.Size() == 0 {
+			t.Errorf("%s not written: %v", f, err)
+		}
+	}
+}
