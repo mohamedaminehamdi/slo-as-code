@@ -1,0 +1,14 @@
+# A queue consumer: the share of messages from the order-events queue that
+# are processed instead of ending up in the dead-letter queue. Uses the
+# defaults for everything optional: a 30d window and alerts labelled
+# severity=page / severity=ticket.
+service: order-events-consumer
+labels:
+  team: fulfillment
+slos:
+  - name: processing
+    description: Order events processed without being dead-lettered.
+    objective: 99.5
+    sli:
+      errors: sum(rate(queue_messages_dead_lettered_total{queue="order-events"}[{{.window}}]))
+      total: sum(rate(queue_messages_consumed_total{queue="order-events"}[{{.window}}]))
