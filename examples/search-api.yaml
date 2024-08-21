@@ -20,3 +20,17 @@ slos:
         labels:
           route: discovery-backlog
 
+  - name: availability
+    description: Search requests served without a 5xx error.
+    objective: 99.5
+    window: 28d
+    sli:
+      errors: sum(rate(http_request_duration_seconds_count{job="search-api",route="/search",code=~"5.."}[{{.window}}]))
+      total: sum(rate(http_request_duration_seconds_count{job="search-api",route="/search"}[{{.window}}]))
+    alerting:
+      page:
+        labels:
+          route: discovery-oncall
+      ticket:
+        labels:
+          route: discovery-backlog
