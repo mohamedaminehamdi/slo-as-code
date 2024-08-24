@@ -59,3 +59,33 @@ type gridPos struct {
 	Y int `json:"y"`
 }
 
+type datasource struct {
+	Type string `json:"type"`
+	UID  string `json:"uid"`
+}
+
+type target struct {
+	RefID        string      `json:"refId"`
+	Expr         string      `json:"expr"`
+	LegendFormat string      `json:"legendFormat"`
+	Datasource   *datasource `json:"datasource"`
+}
+
+type fieldConfig struct {
+	Defaults  fieldDefaults `json:"defaults"`
+	Overrides []any         `json:"overrides"`
+}
+
+type fieldDefaults struct {
+	Unit       string            `json:"unit"`
+	Decimals   int               `json:"decimals,omitempty"`
+	Color      map[string]string `json:"color"`
+	Thresholds thresholds        `json:"thresholds"`
+	Custom     map[string]any    `json:"custom,omitempty"`
+}
+
+type thresholds struct {
+	Mode  string `json:"mode"`
+	Steps []step `json:"steps"`
+}
+
