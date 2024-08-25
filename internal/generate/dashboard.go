@@ -89,3 +89,34 @@ type thresholds struct {
 	Steps []step `json:"steps"`
 }
 
+// step is a threshold; the first step has a nil Value (from -Inf).
+type step struct {
+	Color string   `json:"color"`
+	Value *float64 `json:"value"`
+}
+
+// prom refers to the dashboard's "datasource" variable, so the dashboard
+// works with whichever Prometheus data source the viewer picks.
+var prom = &datasource{Type: "prometheus", UID: "${datasource}"}
+
+var (
+	statOptions = map[string]any{
+		"reduceOptions": map[string]any{"calcs": []string{"lastNotNull"}, "fields": "", "values": false},
+		"colorMode":     "value",
+		"graphMode":     "area",
+		"justifyMode":   "auto",
+		"orientation":   "auto",
+		"textMode":      "value",
+	}
+	timeseriesOptions = map[string]any{
+		"legend":  map[string]any{"displayMode": "list", "placement": "bottom", "showLegend": true},
+		"tooltip": map[string]any{"mode": "multi", "sort": "desc"},
+	}
+	timeseriesCustom = map[string]any{
+		"lineWidth":       1,
+		"fillOpacity":     0,
+		"showPoints":      "never",
+		"thresholdsStyle": map[string]any{"mode": "dashed"},
+	}
+)
+
