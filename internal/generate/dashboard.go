@@ -120,3 +120,33 @@ var (
 	}
 )
 
+// Dashboard returns a Grafana dashboard for svc with one row per SLO: the SLI
+// and remaining error budget over the SLO period, the SLI over time, and the
+// burn rate against every alert threshold.
+func Dashboard(svc *spec.Service) ([]byte, error) {
+	d := dashboard{
+		UID:           "slo-" + svc.Service,
+		Title:         "SLOs / " + svc.Service,
+		Tags:          []string{"slo", svc.Service},
+		Timezone:      "browser",
+		Editable:      true,
+		SchemaVersion: 39,
+		Time:          timeRange{From: "now-7d", To: "now"},
+		Refresh:       "1m",
+		Templating: templating{List: []variable{
+			{Name: "datasource", Label: "Data source", Type: "datasource", Query: "prometheus"},
+		}},
+	}
+	id := 0
+	add := func(p panel) {
+		id++
+		p.ID = id
+		d.Panels = append(d.Panels, p)
+	}
+	for i := range svc.SLOs {
+		slo := &svc.SLOs[i]
+		y := i * 9 // each SLO takes a 1-high row plus 8-high panels
+		sel := selector(svc, slo)
+		period := spec.FormatDuration(slo.Period())
+		budget := num(slo.ErrorBudget())
+
