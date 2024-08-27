@@ -1,0 +1,18 @@
+# golangci-lint v1 configuration. The default linters (errcheck, govet,
+# ineffassign, staticcheck, unused, ...) plus a few that catch real bugs or
+# keep the code consistent.
+run:
+  timeout: 3m
+
+linters:
+  enable:
+    - errorlint
+    - gofmt
+    - goimports
+    - misspell
+    - revive
+    - unconvert
+
+linters-settings:
+  goimports:
+    local-prefixes: github.com/mohamedaminehamdi/slo-as-code
