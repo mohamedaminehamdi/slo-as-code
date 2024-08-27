@@ -150,3 +150,37 @@ func Dashboard(svc *spec.Service) ([]byte, error) {
 		period := spec.FormatDuration(slo.Period())
 		budget := num(slo.ErrorBudget())
 
+		add(panel{
+			Type:        "row",
+			Title:       fmt.Sprintf("%s: %s%% over %s", slo.Name, num(slo.Objective), period),
+			Description: slo.Description,
+			GridPos:     gridPos{H: 1, W: 24, Y: y},
+		})
+
+		sli := newPanel("stat", "SLI ("+period+")", gridPos{H: 4, W: 4, X: 0, Y: y + 1}, "percentunit",
+			[]step{{Color: "red"}, {Color: "green", Value: ptr(slo.Objective / 100)}},
+			"1 - "+ratioMetric(slo.Period())+sel, "SLI")
+		sli.Description = "Share of good events over the SLO period. Green when meeting the objective."
+		sli.FieldConfig.Defaults.Decimals = 3
+		sli.Options = statOptions
+		add(sli)
+
+		remaining := newPanel("stat", "Error budget remaining", gridPos{H: 4, W: 4, X: 0, Y: y + 5}, "percentunit",
+			[]step{{Color: "red"}, {Color: "orange", Value: ptr(0)}, {Color: "green", Value: ptr(0.25)}},
+			budgetRemaining+sel, "remaining")
+		remaining.Description = "Share of the error budget for the SLO period still unspent. Negative means the SLO is breached."
+		remaining.FieldConfig.Defaults.Decimals = 1
+		remaining.Options = statOptions
+		add(remaining)
+
+		// The SLI over the windows of the fastest page alert (5m and 1h).
+		fast := policies[0].pairs[0]
+		sliTS := newPanel("timeseries", "SLI", gridPos{H: 8, W: 10, X: 4, Y: y + 1}, "percentunit",
+			[]step{{Color: "red"}, {Color: "green", Value: ptr(slo.Objective / 100)}},
+			"1 - "+ratioMetric(fast.short)+sel, spec.FormatDuration(fast.short),
+			"1 - "+ratioMetric(fast.long)+sel, spec.FormatDuration(fast.long))
+		sliTS.Description = "Share of good events. The dashed line is the objective."
+		sliTS.FieldConfig.Defaults.Custom = timeseriesCustom
+		sliTS.Options = timeseriesOptions
+		add(sliTS)
+
