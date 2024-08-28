@@ -1,0 +1,57 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  PROM_IMAGE: prom/prometheus:v2.55.1
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: go vet
+        run: go vet ./...
+      - name: go test (includes golden files)
+        run: go test -race ./...
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v6
+        with:
+          version: v1.62.2
+
+  promtool:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Validate example specs
+        run: go run ./cmd/slogen validate -f examples
+      - name: Render example specs
+        run: go run ./cmd/slogen generate -f examples -o out
+      - name: promtool check rules
+        working-directory: out
+        run: >-
+          docker run --rm -v "$PWD:/w" -w /w --entrypoint promtool "$PROM_IMAGE"
+          check rules --lint-fatal rules/*.yaml
+      - name: promtool test rules (burn-rate alerts fire as expected)
+        run: >-
+          docker run --rm -v "$PWD:/w" -w /w --entrypoint promtool "$PROM_IMAGE"
+          test rules internal/generate/testdata/checkout-api.promtool.yaml
