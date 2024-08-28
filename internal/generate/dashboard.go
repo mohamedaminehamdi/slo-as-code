@@ -184,3 +184,28 @@ func Dashboard(svc *spec.Service) ([]byte, error) {
 		sliTS.Options = timeseriesOptions
 		add(sliTS)
 
+		// Burn rate over each alert's long window, with a dashed line at each
+		// alert threshold: red pages, orange tickets.
+		steps := []step{{Color: "green"}}
+		var queries []string
+		for _, p := range policies {
+			color := "orange"
+			if p.severity == spec.Page {
+				color = "red"
+			}
+			for _, w := range p.pairs {
+				steps = append(steps, step{Color: color, Value: ptr(burnRate(w.budgetSpent, slo.Period(), w.long))})
+				queries = append(queries, ratioMetric(w.long)+sel+" / "+budget, spec.FormatDuration(w.long))
+			}
+		}
+		slices.SortStableFunc(steps[1:], func(a, b step) int { return cmp.Compare(*a.Value, *b.Value) })
+		burn := newPanel("timeseries", "Burn rate", gridPos{H: 8, W: 10, X: 14, Y: y + 1}, "suffix:x", steps, queries...)
+		burn.Description = "Error rate divided by the error budget: 1x spends exactly the budget over the SLO period. Dashed lines are alert thresholds."
+		burn.FieldConfig.Defaults.Custom = timeseriesCustom
+		burn.Options = timeseriesOptions
+		add(burn)
+	}
+	b, err := json.MarshalIndent(d, "", "  ")
+	return append(b, '\n'), err
+}
+
