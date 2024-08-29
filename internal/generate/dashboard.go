@@ -209,3 +209,34 @@ func Dashboard(svc *spec.Service) ([]byte, error) {
 	return append(b, '\n'), err
 }
 
+// newPanel returns a panel querying Prometheus. queries alternates PromQL
+// expressions and their legends.
+func newPanel(typ, title string, pos gridPos, unit string, steps []step, queries ...string) panel {
+	color := "palette-classic"
+	if typ == "stat" {
+		color = "thresholds"
+	}
+	p := panel{
+		Type: typ, Title: title, GridPos: pos, Datasource: prom,
+		FieldConfig: &fieldConfig{
+			Defaults: fieldDefaults{
+				Unit:       unit,
+				Color:      map[string]string{"mode": color},
+				Thresholds: thresholds{Mode: "absolute", Steps: steps},
+			},
+			Overrides: []any{},
+		},
+	}
+	for i := 0; i+1 < len(queries); i += 2 {
+		p.Targets = append(p.Targets, target{
+			RefID: string(rune('A' + i/2)), Expr: queries[i], LegendFormat: queries[i+1], Datasource: prom,
+		})
+	}
+	return p
+}
+
+// ptr returns a pointer to f, rounded like num so the JSON stays readable.
+func ptr(f float64) *float64 {
+	f, _ = strconv.ParseFloat(num(f), 64)
+	return &f
+}
