@@ -48,3 +48,46 @@ func TestBurnRate(t *testing.T) {
 	}
 }
 
+func TestNum(t *testing.T) {
+	tests := map[float64]string{
+		(100 - 99.9) / 100:   "0.001",
+		(100 - 99.99) / 100:  "0.0001",
+		(100 - 99.999) / 100: "1e-05", // valid PromQL
+		0.1 * 100:            "10",
+		14.4:                 "14.4",
+	}
+	for in, want := range tests {
+		if got := num(in); got != want {
+			t.Errorf("num(%v) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestWindows(t *testing.T) {
+	want := []time.Duration{5 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour, 6 * time.Hour, day, 3 * day}
+	if got := windows(); !slices.Equal(got, want) {
+		t.Errorf("windows() = %v, want %v", got, want)
+	}
+	if longest := windows()[len(windows())-1]; longest >= spec.MinWindow {
+		t.Errorf("longest alert window %v must be shorter than spec.MinWindow %v", longest, spec.MinWindow)
+	}
+}
+
+// TestGolden renders every example spec and compares the output with
+// testdata/. After an intentional change, run: go test ./internal/generate -update
+func TestGolden(t *testing.T) {
+	svcs, err := spec.Load("../../examples")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, svc := range svcs {
+		t.Run(svc.Service, func(t *testing.T) {
+			rules, err := Rules(svc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := yaml.Unmarshal(rules, new(ruleFile)); err != nil {
+				t.Errorf("rules are not valid YAML: %v", err)
+			}
+			golden(t, svc.Service+".rules.yaml", rules)
+
