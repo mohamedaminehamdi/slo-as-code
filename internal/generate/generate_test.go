@@ -91,3 +91,45 @@ func TestGolden(t *testing.T) {
 			}
 			golden(t, svc.Service+".rules.yaml", rules)
 
+			dash, err := Dashboard(svc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !json.Valid(dash) {
+				t.Error("dashboard is not valid JSON")
+			}
+			golden(t, svc.Service+".dashboard.json", dash)
+		})
+	}
+}
+
+func golden(t *testing.T, name string, got []byte) {
+	t.Helper()
+	path := filepath.Join("testdata", name)
+	if *update {
+		if err := os.WriteFile(path, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%v (run go test ./internal/generate -update to create it)", err)
+	}
+	if bytes.Equal(got, want) {
+		return
+	}
+	g, w := bytes.Split(got, []byte("\n")), bytes.Split(want, []byte("\n"))
+	i := 0
+	for i < len(g) && i < len(w) && bytes.Equal(g[i], w[i]) {
+		i++
+	}
+	line := func(ls [][]byte) string {
+		if i < len(ls) {
+			return string(ls[i])
+		}
+		return "<EOF>"
+	}
+	t.Errorf("output differs from %s at line %d:\n got: %s\nwant: %s\nIf intended, run go test ./internal/generate -update and review the diff.",
+		path, i+1, line(g), line(w))
+}
