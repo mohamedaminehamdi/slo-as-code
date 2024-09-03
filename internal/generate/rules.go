@@ -26,3 +26,31 @@ type windowPair struct {
 	budgetSpent float64
 }
 
+// policy is one alert: it fires when any of its window pairs is burning.
+type policy struct {
+	severity string
+	pairs    []windowPair
+}
+
+// policies are the multi-window, multi-burn-rate alerts recommended by the
+// Google SRE workbook ("Alerting on SLOs"). For a 30d period they work out to
+// 14.4x over 1h/5m and 6x over 6h/30m (page), 3x over 1d/2h and 1x over 3d/6h
+// (ticket). Thresholds are derived from budgetSpent so other periods scale.
+var policies = []policy{
+	{spec.Page, []windowPair{
+		{time.Hour, 5 * time.Minute, 0.02},
+		{6 * time.Hour, 30 * time.Minute, 0.05},
+	}},
+	{spec.Ticket, []windowPair{
+		{24 * time.Hour, 2 * time.Hour, 0.10},
+		{72 * time.Hour, 6 * time.Hour, 0.10},
+	}},
+}
+
+// burnRate returns the burn rate at which budgetSpent of an SLO period's
+// error budget is consumed within window. Burning at 1x for the whole period
+// spends exactly the budget.
+func burnRate(budgetSpent float64, period, window time.Duration) float64 {
+	return budgetSpent * float64(period) / float64(window)
+}
+
