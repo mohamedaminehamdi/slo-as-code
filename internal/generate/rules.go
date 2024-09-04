@@ -54,3 +54,28 @@ func burnRate(budgetSpent float64, period, window time.Duration) float64 {
 	return budgetSpent * float64(period) / float64(window)
 }
 
+// windows returns every window used by the policies, shortest first. Each
+// gets an error-ratio recording rule.
+func windows() []time.Duration {
+	var ws []time.Duration
+	for _, p := range policies {
+		for _, w := range p.pairs {
+			for _, d := range []time.Duration{w.short, w.long} {
+				if !slices.Contains(ws, d) {
+					ws = append(ws, d)
+				}
+			}
+		}
+	}
+	slices.Sort(ws)
+	return ws
+}
+
+// Recording rule names. The window is part of the name, e.g.
+// slo:sli_error:ratio_rate5m, so each series is selected by name plus the
+// slo_service and slo_name labels.
+const (
+	ratioPrefix     = "slo:sli_error:ratio_rate"
+	budgetRemaining = "slo:error_budget_remaining:ratio"
+)
+
