@@ -79,3 +79,29 @@ const (
 	budgetRemaining = "slo:error_budget_remaining:ratio"
 )
 
+func ratioMetric(w time.Duration) string { return ratioPrefix + spec.FormatDuration(w) }
+
+func selector(svc *spec.Service, slo *spec.SLO) string {
+	return fmt.Sprintf("{%s=%q,%s=%q}", spec.LabelService, svc.Service, spec.LabelSLO, slo.Name)
+}
+
+// num formats f for PromQL and humans, hiding float noise (0.1*3 -> "0.3").
+func num(f float64) string { return strconv.FormatFloat(f, 'g', 10, 64) }
+
+type ruleFile struct {
+	Groups []ruleGroup `yaml:"groups"`
+}
+
+type ruleGroup struct {
+	Name  string `yaml:"name"`
+	Rules []rule `yaml:"rules"`
+}
+
+type rule struct {
+	Record      string            `yaml:"record,omitempty"`
+	Alert       string            `yaml:"alert,omitempty"`
+	Expr        string            `yaml:"expr"`
+	Labels      map[string]string `yaml:"labels,omitempty"`
+	Annotations map[string]string `yaml:"annotations,omitempty"`
+}
+
