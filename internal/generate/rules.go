@@ -105,3 +105,30 @@ type rule struct {
 	Annotations map[string]string `yaml:"annotations,omitempty"`
 }
 
+const rulesHeader = `# Prometheus rules for service %q, from %s.
+# DO NOT EDIT: change the spec and run "slogen generate" instead.
+`
+
+// Rules returns a Prometheus rule file with one group per SLO of svc.
+func Rules(svc *spec.Service) ([]byte, error) {
+	var f ruleFile
+	for i := range svc.SLOs {
+		g, err := group(svc, &svc.SLOs[i])
+		if err != nil {
+			return nil, err
+		}
+		f.Groups = append(f.Groups, g)
+	}
+	var buf bytes.Buffer
+	fmt.Fprintf(&buf, rulesHeader, svc.Service, filepath.Base(svc.File))
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(f); err != nil {
+		return nil, err
+	}
+	if err := enc.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
