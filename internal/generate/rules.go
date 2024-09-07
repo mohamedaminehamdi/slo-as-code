@@ -132,3 +132,41 @@ func Rules(svc *spec.Service) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// group builds the rules of one SLO. Recording rules come first: rules in a
+// group are evaluated in order, so the alerts always see fresh ratios.
+func group(svc *spec.Service, slo *spec.SLO) (ruleGroup, error) {
+	g := ruleGroup{Name: fmt.Sprintf("slo:%s:%s", svc.Service, slo.Name)}
+	labels := svc.SeriesLabels(slo)
+	for _, w := range windows() {
+		expr, err := errorRatio(slo.SLI, w)
+		if err != nil {
+			return g, fmt.Errorf("%s: slo %s: %w", svc.File, slo.Name, err)
+		}
+		g.Rules = append(g.Rules, rule{Record: ratioMetric(w), Expr: expr, Labels: labels})
+	}
+
+	// The error ratio over the whole period is the average of the 5m ratios.
+	// That is cheap, unlike rate() over 30d of raw samples, but weighs every
+	// 5m step equally regardless of traffic. The labels repeat those of the
+	// series read, but without them two SLOs in one file would have identical
+	// rules, which promtool flags as duplicates.
+	sel := selector(svc, slo)
+	period := slo.Period()
+	g.Rules = append(g.Rules,
+		rule{
+			Record: ratioMetric(period),
+			Expr:   fmt.Sprintf("avg_over_time(%s%s[%s])", ratioMetric(windows()[0]), sel, spec.FormatDuration(period)),
+			Labels: labels,
+		},
+		rule{
+			Record: budgetRemaining,
+			Expr:   fmt.Sprintf("1 - (%s%s / %s)", ratioMetric(period), sel, num(slo.ErrorBudget())),
+			Labels: labels,
+		},
+	)
+	for _, p := range policies {
+		g.Rules = append(g.Rules, alert(svc, slo, p))
+	}
+	return g, nil
+}
+
