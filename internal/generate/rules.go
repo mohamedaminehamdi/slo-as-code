@@ -54,3 +54,119 @@ func burnRate(budgetSpent float64, period, window time.Duration) float64 {
 	return budgetSpent * float64(period) / float64(window)
 }
 
+// windows returns every window used by the policies, shortest first. Each
+// gets an error-ratio recording rule.
+func windows() []time.Duration {
+	var ws []time.Duration
+	for _, p := range policies {
+		for _, w := range p.pairs {
+			for _, d := range []time.Duration{w.short, w.long} {
+				if !slices.Contains(ws, d) {
+					ws = append(ws, d)
+				}
+			}
+		}
+	}
+	slices.Sort(ws)
+	return ws
+}
+
+// Recording rule names. The window is part of the name, e.g.
+// slo:sli_error:ratio_rate5m, so each series is selected by name plus the
+// slo_service and slo_name labels.
+const (
+	ratioPrefix     = "slo:sli_error:ratio_rate"
+	budgetRemaining = "slo:error_budget_remaining:ratio"
+)
+
+func ratioMetric(w time.Duration) string { return ratioPrefix + spec.FormatDuration(w) }
+
+func selector(svc *spec.Service, slo *spec.SLO) string {
+	return fmt.Sprintf("{%s=%q,%s=%q}", spec.LabelService, svc.Service, spec.LabelSLO, slo.Name)
+}
+
+// num formats f for PromQL and humans, hiding float noise (0.1*3 -> "0.3").
+func num(f float64) string { return strconv.FormatFloat(f, 'g', 10, 64) }
+
+type ruleFile struct {
+	Groups []ruleGroup `yaml:"groups"`
+}
+
+type ruleGroup struct {
+	Name  string `yaml:"name"`
+	Rules []rule `yaml:"rules"`
+}
+
+type rule struct {
+	Record      string            `yaml:"record,omitempty"`
+	Alert       string            `yaml:"alert,omitempty"`
+	Expr        string            `yaml:"expr"`
+	Labels      map[string]string `yaml:"labels,omitempty"`
+	Annotations map[string]string `yaml:"annotations,omitempty"`
+}
+
+const rulesHeader = `# Prometheus rules for service %q, from %s.
+# DO NOT EDIT: change the spec and run "slogen generate" instead.
+`
+
+// Rules returns a Prometheus rule file with one group per SLO of svc.
+func Rules(svc *spec.Service) ([]byte, error) {
+	var f ruleFile
+	for i := range svc.SLOs {
+		g, err := group(svc, &svc.SLOs[i])
+		if err != nil {
+			return nil, err
+		}
+		f.Groups = append(f.Groups, g)
+	}
+	var buf bytes.Buffer
+	fmt.Fprintf(&buf, rulesHeader, svc.Service, filepath.Base(svc.File))
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(f); err != nil {
+		return nil, err
+	}
+	if err := enc.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// group builds the rules of one SLO. Recording rules come first: rules in a
+// group are evaluated in order, so the alerts always see fresh ratios.
+func group(svc *spec.Service, slo *spec.SLO) (ruleGroup, error) {
+	g := ruleGroup{Name: fmt.Sprintf("slo:%s:%s", svc.Service, slo.Name)}
+	labels := svc.SeriesLabels(slo)
+	for _, w := range windows() {
+		expr, err := errorRatio(slo.SLI, w)
+		if err != nil {
+			return g, fmt.Errorf("%s: slo %s: %w", svc.File, slo.Name, err)
+		}
+		g.Rules = append(g.Rules, rule{Record: ratioMetric(w), Expr: expr, Labels: labels})
+	}
+
+	// The error ratio over the whole period is the average of the 5m ratios.
+	// That is cheap, unlike rate() over 30d of raw samples, but weighs every
+	// 5m step equally regardless of traffic. The labels repeat those of the
+	// series read, but without them two SLOs in one file would have identical
+	// rules, which promtool flags as duplicates.
+	sel := selector(svc, slo)
+	period := slo.Period()
+	g.Rules = append(g.Rules,
+		rule{
+			Record: ratioMetric(period),
+			Expr:   fmt.Sprintf("avg_over_time(%s%s[%s])", ratioMetric(windows()[0]), sel, spec.FormatDuration(period)),
+			Labels: labels,
+		},
+		rule{
+			Record: budgetRemaining,
+			Expr:   fmt.Sprintf("1 - (%s%s / %s)", ratioMetric(period), sel, num(slo.ErrorBudget())),
+			Labels: labels,
+		},
+	)
+	for _, p := range policies {
+		g.Rules = append(g.Rules, alert(svc, slo, p))
+	}
+	return g, nil
+}
+
