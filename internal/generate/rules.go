@@ -170,3 +170,46 @@ func group(svc *spec.Service, slo *spec.SLO) (ruleGroup, error) {
 	return g, nil
 }
 
+// errorRatio returns the PromQL for the fraction of bad events over w.
+func errorRatio(sli spec.SLI, w time.Duration) (string, error) {
+	total, err := spec.Render(sli.Total, w)
+	if err != nil {
+		return "", err
+	}
+	if sli.Errors != "" {
+		bad, err := spec.Render(sli.Errors, w)
+		return fmt.Sprintf("(%s)\n/\n(%s)", bad, total), err
+	}
+	good, err := spec.Render(sli.Good, w)
+	return fmt.Sprintf("1 - (\n  (%s)\n  /\n  (%s)\n)", good, total), err
+}
+
+func alert(svc *spec.Service, slo *spec.SLO, p policy) rule {
+	sel := selector(svc, slo)
+	period := slo.Period()
+	budget := num(slo.ErrorBudget())
+	var conds, burns []string
+	for _, w := range p.pairs {
+		rate := num(burnRate(w.budgetSpent, period, w.long))
+		threshold := fmt.Sprintf("(%s * %s)", rate, budget)
+		conds = append(conds, fmt.Sprintf("(\n  %s%s > %s\nand\n  %s%s > %s\n)",
+			ratioMetric(w.long), sel, threshold, ratioMetric(w.short), sel, threshold))
+		long, short := spec.FormatDuration(w.long), spec.FormatDuration(w.short)
+		burns = append(burns, fmt.Sprintf("%sx over %s/%s (%s%% of budget in %s)",
+			rate, long, short, num(w.budgetSpent*100), long))
+	}
+	annotations := map[string]string{
+		"summary": fmt.Sprintf("%s %s SLO is burning its error budget too fast", svc.Service, slo.Name),
+		"description": fmt.Sprintf("Error budget burn rate is above %s. Objective: %s%% over %s.",
+			strings.Join(burns, " or "), num(slo.Objective), spec.FormatDuration(period)),
+	}
+	if slo.Alerting.RunbookURL != "" {
+		annotations["runbook_url"] = slo.Alerting.RunbookURL
+	}
+	return rule{
+		Alert:       svc.AlertName(slo),
+		Expr:        strings.Join(conds, "\nor\n"),
+		Labels:      slo.Alerting.RouteLabels(p.severity),
+		Annotations: annotations,
+	}
+}
