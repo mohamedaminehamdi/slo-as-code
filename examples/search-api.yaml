@@ -1,0 +1,36 @@
+# Latency and availability of a search API, measured from a Prometheus
+# histogram. A request is "fast" if it lands in the le="0.3" bucket, so the
+# latency SLO's threshold (300ms) must be one of the histogram's buckets.
+service: search-api
+labels:
+  team: discovery
+slos:
+  - name: latency
+    description: Search requests answered within 300ms.
+    objective: 99
+    window: 28d
+    sli:
+      good: sum(rate(http_request_duration_seconds_bucket{job="search-api",route="/search",le="0.3"}[{{.window}}]))
+      total: sum(rate(http_request_duration_seconds_count{job="search-api",route="/search"}[{{.window}}]))
+    alerting:
+      page:
+        labels:
+          route: discovery-oncall
+      ticket:
+        labels:
+          route: discovery-backlog
+
+  - name: availability
+    description: Search requests served without a 5xx error.
+    objective: 99.5
+    window: 28d
+    sli:
+      errors: sum(rate(http_request_duration_seconds_count{job="search-api",route="/search",code=~"5.."}[{{.window}}]))
+      total: sum(rate(http_request_duration_seconds_count{job="search-api",route="/search"}[{{.window}}]))
+    alerting:
+      page:
+        labels:
+          route: discovery-oncall
+      ticket:
+        labels:
+          route: discovery-backlog
