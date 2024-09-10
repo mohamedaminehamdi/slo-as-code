@@ -1,0 +1,46 @@
+# promtool unit tests for checkout-api.rules.yaml (the golden output for
+# examples/checkout-api.yaml). Each test feeds 100 req/s with a fixed share
+# of 5xx errors and checks which burn-rate alerts fire after an hour.
+#
+#   promtool test rules internal/generate/testdata/checkout-api.promtool.yaml
+rule_files:
+  - checkout-api.rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # 2% errors burns the 0.1% budget at 20x: above the 14.4x page threshold
+  # (1h and 5m) and the 3x ticket threshold (1d and 2h).
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="checkout-api",code="200"}'
+        values: '0+5880x120'
+      - series: 'http_requests_total{job="checkout-api",code="500"}'
+        values: '0+120x120'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: CheckoutApiAvailabilityErrorBudgetBurn
+        exp_alerts:
+          - exp_labels: &page
+              slo_service: checkout-api
+              slo_name: availability
+              team: payments
+              tier: "1"
+              severity: critical
+              route: payments-oncall
+            exp_annotations:
+              summary: checkout-api availability SLO is burning its error budget too fast
+              description: 'Error budget burn rate is above 14.4x over 1h/5m (2% of budget in 1h) or 6x over 6h/30m (5% of budget in 6h). Objective: 99.9% over 30d.'
+              runbook_url: https://runbooks.example.com/checkout-api/availability
+          - exp_labels: &ticket
+              slo_service: checkout-api
+              slo_name: availability
+              team: payments
+              tier: "1"
+              severity: warning
+              route: payments-backlog
+            exp_annotations: &ticket_annotations
+              summary: checkout-api availability SLO is burning its error budget too fast
+              description: 'Error budget burn rate is above 3x over 1d/2h (10% of budget in 1d) or 1x over 3d/6h (10% of budget in 3d). Objective: 99.9% over 30d.'
+              runbook_url: https://runbooks.example.com/checkout-api/availability
+
