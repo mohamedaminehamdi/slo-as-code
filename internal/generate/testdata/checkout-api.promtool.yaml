@@ -44,3 +44,34 @@ tests:
               description: 'Error budget burn rate is above 3x over 1d/2h (10% of budget in 1d) or 1x over 3d/6h (10% of budget in 3d). Objective: 99.9% over 30d.'
               runbook_url: https://runbooks.example.com/checkout-api/availability
 
+  # 0.5% errors is a 5x burn: too slow to page, fast enough for a ticket.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="checkout-api",code="200"}'
+        values: '0+5970x120'
+      - series: 'http_requests_total{job="checkout-api",code="500"}'
+        values: '0+30x120'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: CheckoutApiAvailabilityErrorBudgetBurn
+        exp_alerts:
+          - exp_labels: *ticket
+            exp_annotations: *ticket_annotations
+
+  # 0.05% errors is half the budget: no alert, and half the budget remains.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="checkout-api",code="200"}'
+        values: '0+5997x120'
+      - series: 'http_requests_total{job="checkout-api",code="500"}'
+        values: '0+3x120'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: CheckoutApiAvailabilityErrorBudgetBurn
+        exp_alerts: []
+    promql_expr_test:
+      - expr: slo:error_budget_remaining:ratio{slo_service="checkout-api"}
+        eval_time: 1h
+        exp_samples:
+          - labels: 'slo:error_budget_remaining:ratio{slo_service="checkout-api",slo_name="availability",team="payments",tier="1"}'
+            value: 0.5
