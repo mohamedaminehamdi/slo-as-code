@@ -72,3 +72,48 @@ type SLI struct {
 	Total  string `yaml:"total"`
 }
 
+// Alerting configures the burn-rate alerts of an SLO.
+type Alerting struct {
+	Name       string `yaml:"name"` // alert name; see Service.AlertName
+	RunbookURL string `yaml:"runbook_url"`
+	Page       Route  `yaml:"page"`
+	Ticket     Route  `yaml:"ticket"`
+}
+
+// Route holds the labels Alertmanager uses to route an alert.
+type Route struct {
+	Labels map[string]string `yaml:"labels"`
+}
+
+// Load reads and validates the spec at path: a file, or a directory searched
+// recursively for *.yaml and *.yml files. It reports every problem found
+// across all files, and returns no services if there is any.
+func Load(path string) ([]*Service, error) {
+	files, err := specFiles(path)
+	if err != nil {
+		return nil, err
+	}
+	var (
+		svcs []*Service
+		errs []error
+		seen = map[string]*Service{}
+	)
+	for _, f := range files {
+		s, err := LoadFile(f)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if prev, ok := seen[s.Service]; ok {
+			errs = append(errs, s.errorf([]any{"service"}, "%q is already defined in %s", s.Service, prev.File))
+			continue
+		}
+		seen[s.Service] = s
+		svcs = append(svcs, s)
+	}
+	if len(errs) > 0 {
+		return nil, errors.Join(errs...)
+	}
+	return svcs, nil
+}
+
