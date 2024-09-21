@@ -150,3 +150,54 @@ func LoadFile(path string) (*Service, error) {
 	return Parse(path, data)
 }
 
+// Parse decodes and validates a spec. file is only used in error messages.
+func Parse(file string, data []byte) (*Service, error) {
+	// Decode twice: into a node tree for line numbers, and strictly into the
+	// struct so that misspelled fields are errors rather than ignored.
+	var root yaml.Node
+	if err := yaml.Unmarshal(data, &root); err != nil {
+		return nil, decodeError(file, err)
+	}
+	if root.Kind == 0 {
+		return nil, fmt.Errorf("%s: file is empty", file)
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	s := &Service{File: file, root: &root}
+	if err := dec.Decode(s); err != nil {
+		return nil, decodeError(file, err)
+	}
+	if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("%s: multiple YAML documents per file are not supported", file)
+	}
+	if err := s.validate(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+var (
+	yamlLineRE     = regexp.MustCompile(`^(?:yaml: )?line (\d+): `)
+	unknownFieldRE = regexp.MustCompile(`field (\S+) not found in type \S+`)
+)
+
+// decodeError rewrites yaml.v3 errors as "file:line: message".
+func decodeError(file string, err error) error {
+	msgs := []string{err.Error()}
+	var te *yaml.TypeError
+	if errors.As(err, &te) {
+		msgs = te.Errors
+	}
+	errs := make([]error, len(msgs))
+	for i, m := range msgs {
+		m = unknownFieldRE.ReplaceAllString(m, `unknown field "$1"`)
+		if loc := yamlLineRE.FindStringSubmatch(m); loc != nil {
+			m = file + ":" + loc[1] + ": " + m[len(loc[0]):]
+		} else {
+			m = file + ": " + strings.TrimPrefix(m, "yaml: ")
+		}
+		errs[i] = errors.New(m)
+	}
+	return errors.Join(errs...)
+}
+
