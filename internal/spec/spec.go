@@ -201,3 +201,29 @@ func decodeError(file string, err error) error {
 	return errors.Join(errs...)
 }
 
+// Period returns the SLO window as a duration: DefaultWindow if unset, 0 if
+// invalid (which validation reports).
+func (s *SLO) Period() time.Duration {
+	if s.Window == "" {
+		return DefaultWindow
+	}
+	d, _ := ParseDuration(s.Window)
+	return d
+}
+
+// ErrorBudget is the fraction of events allowed to be bad, e.g. 0.001 for 99.9.
+func (s *SLO) ErrorBudget() float64 {
+	return (100 - s.Objective) / 100
+}
+
+// SeriesLabels returns the labels of every series recorded for slo: service
+// labels, then SLO labels, then the reserved identifying labels.
+func (s *Service) SeriesLabels(slo *SLO) map[string]string {
+	ls := map[string]string{}
+	maps.Copy(ls, s.Labels)
+	maps.Copy(ls, slo.Labels)
+	ls[LabelService] = s.Service
+	ls[LabelSLO] = slo.Name
+	return ls
+}
+
