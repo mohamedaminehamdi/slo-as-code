@@ -227,3 +227,70 @@ func (s *Service) SeriesLabels(slo *SLO) map[string]string {
 	return ls
 }
 
+// AlertName returns the configured alert name of slo, or one derived from the
+// service and SLO names, e.g. "CheckoutApiAvailabilityErrorBudgetBurn".
+func (s *Service) AlertName(slo *SLO) string {
+	if slo.Alerting.Name != "" {
+		return slo.Alerting.Name
+	}
+	return camel(s.Service) + camel(slo.Name) + "ErrorBudgetBurn"
+}
+
+func camel(s string) string {
+	var b strings.Builder
+	for _, w := range strings.FieldsFunc(s, func(r rune) bool { return r == '-' || r == '_' }) {
+		b.WriteString(strings.ToUpper(w[:1]) + w[1:])
+	}
+	return b.String()
+}
+
+// RouteLabels returns the labels of the alert with the given severity (Page
+// or Ticket): {"severity": severity}, overridden by the spec's route labels.
+func (a Alerting) RouteLabels(severity string) map[string]string {
+	route := a.Page
+	if severity == Ticket {
+		route = a.Ticket
+	}
+	ls := map[string]string{"severity": severity}
+	maps.Copy(ls, route.Labels)
+	return ls
+}
+
+// Render replaces {{.window}} in an SLI query with window, e.g. "5m".
+func Render(query string, window time.Duration) (string, error) {
+	t, err := template.New("query").Option("missingkey=error").Parse(query)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	if err := t.Execute(&b, map[string]string{"window": FormatDuration(window)}); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(b.String()), nil
+}
+
+var durationRE = regexp.MustCompile(`^([1-9][0-9]{0,4})([mhdw])$`)
+
+var units = map[string]time.Duration{"m": time.Minute, "h": time.Hour, "d": day, "w": 7 * day}
+
+// ParseDuration parses a Prometheus-style duration with a single unit
+// ("30m", "6h", "28d", "4w").
+func ParseDuration(s string) (time.Duration, error) {
+	m := durationRE.FindStringSubmatch(s)
+	if m == nil {
+		return 0, fmt.Errorf("invalid duration %q: want a whole number and one unit of m, h, d or w, e.g. 30d", s)
+	}
+	n, _ := strconv.Atoi(m[1]) // at most 5 digits, cannot fail
+	return time.Duration(n) * units[m[2]], nil
+}
+
+// FormatDuration formats d in the largest of d, h or m that divides it
+// evenly, as Prometheus expects in range selectors ("1d", "30m").
+func FormatDuration(d time.Duration) string {
+	for _, u := range []string{"d", "h", "m"} {
+		if d%units[u] == 0 {
+			return strconv.FormatInt(int64(d/units[u]), 10) + u
+		}
+	}
+	return d.String()
+}
