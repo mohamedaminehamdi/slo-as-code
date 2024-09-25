@@ -176,3 +176,45 @@ func TestParseValidation(t *testing.T) {
 	}
 }
 
+func TestLoad(t *testing.T) {
+	t.Run("examples are valid", func(t *testing.T) {
+		svcs, err := Load("../../examples")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(svcs) < 2 {
+			t.Fatalf("got %d services, want at least 2", len(svcs))
+		}
+	})
+	t.Run("duplicate service across files", func(t *testing.T) {
+		dir := t.TempDir()
+		for _, f := range []string{"a.yaml", "b.yml"} {
+			if err := os.WriteFile(filepath.Join(dir, f), []byte(valid), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err := Load(dir)
+		want := filepath.Join(dir, "b.yml") + `:1: service: "checkout-api" is already defined in ` + filepath.Join(dir, "a.yaml")
+		if err == nil || err.Error() != want {
+			t.Fatalf("got error %v, want %s", err, want)
+		}
+	})
+	t.Run("errors from all files", func(t *testing.T) {
+		dir := t.TempDir()
+		for _, f := range []string{"a.yaml", "b.yaml"} {
+			if err := os.WriteFile(filepath.Join(dir, f), []byte("service: x\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err := Load(dir)
+		if err == nil || !strings.Contains(err.Error(), "a.yaml:1:") || !strings.Contains(err.Error(), "b.yaml:1:") {
+			t.Fatalf("want errors for both files, got %v", err)
+		}
+	})
+	t.Run("empty directory", func(t *testing.T) {
+		if _, err := Load(t.TempDir()); err == nil || !strings.Contains(err.Error(), "no *.yaml or *.yml spec files") {
+			t.Fatalf("got %v", err)
+		}
+	})
+}
+
