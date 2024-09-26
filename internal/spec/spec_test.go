@@ -218,3 +218,32 @@ func TestLoad(t *testing.T) {
 	})
 }
 
+func TestDuration(t *testing.T) {
+	tests := []struct {
+		in   string
+		want time.Duration
+		out  string // FormatDuration of the parsed value
+	}{
+		{"5m", 5 * time.Minute, "5m"},
+		{"90m", 90 * time.Minute, "90m"},
+		{"60m", time.Hour, "1h"},
+		{"48h", 48 * time.Hour, "2d"},
+		{"28d", 28 * day, "28d"},
+		{"4w", 28 * day, "28d"},
+	}
+	for _, tt := range tests {
+		got, err := ParseDuration(tt.in)
+		if err != nil || got != tt.want {
+			t.Errorf("ParseDuration(%q) = %v, %v; want %v", tt.in, got, err, tt.want)
+		}
+		if s := FormatDuration(got); s != tt.out {
+			t.Errorf("FormatDuration(%v) = %q, want %q", got, s, tt.out)
+		}
+	}
+	for _, bad := range []string{"", "0d", "30", "1.5h", "1d12h", "30s", "-1d", "123456d"} {
+		if _, err := ParseDuration(bad); err == nil {
+			t.Errorf("ParseDuration(%q) succeeded, want error", bad)
+		}
+	}
+}
+
