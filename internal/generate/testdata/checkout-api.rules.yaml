@@ -1,0 +1,129 @@
+# Prometheus rules for service "checkout-api", from checkout-api.yaml.
+# DO NOT EDIT: change the spec and run "slogen generate" instead.
+groups:
+  - name: slo:checkout-api:availability
+    rules:
+      - record: slo:sli_error:ratio_rate5m
+        expr: |-
+          (sum(rate(http_requests_total{job="checkout-api",code=~"5.."}[5m])))
+          /
+          (sum(rate(http_requests_total{job="checkout-api"}[5m])))
+        labels:
+          slo_name: availability
+          slo_service: checkout-api
+          team: payments
+          tier: "1"
+      - record: slo:sli_error:ratio_rate30m
+        expr: |-
+          (sum(rate(http_requests_total{job="checkout-api",code=~"5.."}[30m])))
+          /
+          (sum(rate(http_requests_total{job="checkout-api"}[30m])))
+        labels:
+          slo_name: availability
+          slo_service: checkout-api
+          team: payments
+          tier: "1"
+      - record: slo:sli_error:ratio_rate1h
+        expr: |-
+          (sum(rate(http_requests_total{job="checkout-api",code=~"5.."}[1h])))
+          /
+          (sum(rate(http_requests_total{job="checkout-api"}[1h])))
+        labels:
+          slo_name: availability
+          slo_service: checkout-api
+          team: payments
+          tier: "1"
+      - record: slo:sli_error:ratio_rate2h
+        expr: |-
+          (sum(rate(http_requests_total{job="checkout-api",code=~"5.."}[2h])))
+          /
+          (sum(rate(http_requests_total{job="checkout-api"}[2h])))
+        labels:
+          slo_name: availability
+          slo_service: checkout-api
+          team: payments
+          tier: "1"
+      - record: slo:sli_error:ratio_rate6h
+        expr: |-
+          (sum(rate(http_requests_total{job="checkout-api",code=~"5.."}[6h])))
+          /
+          (sum(rate(http_requests_total{job="checkout-api"}[6h])))
+        labels:
+          slo_name: availability
+          slo_service: checkout-api
+          team: payments
+          tier: "1"
+      - record: slo:sli_error:ratio_rate1d
+        expr: |-
+          (sum(rate(http_requests_total{job="checkout-api",code=~"5.."}[1d])))
+          /
+          (sum(rate(http_requests_total{job="checkout-api"}[1d])))
+        labels:
+          slo_name: availability
+          slo_service: checkout-api
+          team: payments
+          tier: "1"
+      - record: slo:sli_error:ratio_rate3d
+        expr: |-
+          (sum(rate(http_requests_total{job="checkout-api",code=~"5.."}[3d])))
+          /
+          (sum(rate(http_requests_total{job="checkout-api"}[3d])))
+        labels:
+          slo_name: availability
+          slo_service: checkout-api
+          team: payments
+          tier: "1"
+      - record: slo:sli_error:ratio_rate30d
+        expr: avg_over_time(slo:sli_error:ratio_rate5m{slo_service="checkout-api",slo_name="availability"}[30d])
+        labels:
+          slo_name: availability
+          slo_service: checkout-api
+          team: payments
+          tier: "1"
+      - record: slo:error_budget_remaining:ratio
+        expr: 1 - (slo:sli_error:ratio_rate30d{slo_service="checkout-api",slo_name="availability"} / 0.001)
+        labels:
+          slo_name: availability
+          slo_service: checkout-api
+          team: payments
+          tier: "1"
+      - alert: CheckoutApiAvailabilityErrorBudgetBurn
+        expr: |-
+          (
+            slo:sli_error:ratio_rate1h{slo_service="checkout-api",slo_name="availability"} > (14.4 * 0.001)
+          and
+            slo:sli_error:ratio_rate5m{slo_service="checkout-api",slo_name="availability"} > (14.4 * 0.001)
+          )
+          or
+          (
+            slo:sli_error:ratio_rate6h{slo_service="checkout-api",slo_name="availability"} > (6 * 0.001)
+          and
+            slo:sli_error:ratio_rate30m{slo_service="checkout-api",slo_name="availability"} > (6 * 0.001)
+          )
+        labels:
+          route: payments-oncall
+          severity: critical
+        annotations:
+          description: 'Error budget burn rate is above 14.4x over 1h/5m (2% of budget in 1h) or 6x over 6h/30m (5% of budget in 6h). Objective: 99.9% over 30d.'
+          runbook_url: https://runbooks.example.com/checkout-api/availability
+          summary: checkout-api availability SLO is burning its error budget too fast
+      - alert: CheckoutApiAvailabilityErrorBudgetBurn
+        expr: |-
+          (
+            slo:sli_error:ratio_rate1d{slo_service="checkout-api",slo_name="availability"} > (3 * 0.001)
+          and
+            slo:sli_error:ratio_rate2h{slo_service="checkout-api",slo_name="availability"} > (3 * 0.001)
+          )
+          or
+          (
+            slo:sli_error:ratio_rate3d{slo_service="checkout-api",slo_name="availability"} > (1 * 0.001)
+          and
+            slo:sli_error:ratio_rate6h{slo_service="checkout-api",slo_name="availability"} > (1 * 0.001)
+          )
+        labels:
+          route: payments-backlog
+          severity: warning
+        annotations:
+          description: 'Error budget burn rate is above 3x over 1d/2h (10% of budget in 1d) or 1x over 3d/6h (10% of budget in 3d). Objective: 99.9% over 30d.'
+          runbook_url: https://runbooks.example.com/checkout-api/availability
+          summary: checkout-api availability SLO is burning its error budget too fast
