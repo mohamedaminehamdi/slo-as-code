@@ -247,3 +247,27 @@ func TestDuration(t *testing.T) {
 	}
 }
 
+func TestDerivedFields(t *testing.T) {
+	s, err := Parse("t.yaml", []byte(valid+"    labels: {tier: \"1\"}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	slo := &s.SLOs[0]
+	if got := slo.Period(); got != DefaultWindow {
+		t.Errorf("Period() = %v, want default %v", got, DefaultWindow)
+	}
+	if got := s.AlertName(slo); got != "CheckoutApiAvailabilityErrorBudgetBurn" {
+		t.Errorf("AlertName() = %q", got)
+	}
+	if got := slo.Alerting.RouteLabels(Ticket); len(got) != 1 || got["severity"] != Ticket {
+		t.Errorf("RouteLabels(Ticket) = %v, want default severity", got)
+	}
+	ls := s.SeriesLabels(slo)
+	if ls[LabelService] != "checkout-api" || ls[LabelSLO] != "availability" || ls["tier"] != "1" {
+		t.Errorf("SeriesLabels() = %v", ls)
+	}
+	q, err := Render(slo.SLI.Total, 6*time.Hour)
+	if err != nil || q != "sum(rate(http_requests_total[6h]))" {
+		t.Errorf("Render() = %q, %v", q, err)
+	}
+}
