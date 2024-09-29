@@ -28,3 +28,28 @@ type FieldError struct {
 	Msg   string
 }
 
+func (e *FieldError) Error() string {
+	return fmt.Sprintf("%s:%d: %s: %s", e.File, e.Line, e.Field, e.Msg)
+}
+
+type validator struct {
+	svc  *Service
+	errs []error
+}
+
+func (v *validator) errorf(path []any, format string, args ...any) {
+	v.errs = append(v.errs, v.svc.errorf(path, format, args...))
+}
+
+func (s *Service) validate() error {
+	v := &validator{svc: s}
+	v.name(s.Service, []any{"service"})
+	v.labels(s.Labels, []any{"labels"})
+	if len(s.SLOs) == 0 {
+		v.errorf([]any{"slos"}, "at least one SLO is required")
+	}
+	names := map[string]bool{}
+	for i := range s.SLOs {
+		slo := &s.SLOs[i]
+		at := func(field ...any) []any { return append([]any{"slos", i}, field...) }
+
