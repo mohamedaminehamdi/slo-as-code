@@ -53,3 +53,27 @@ func (s *Service) validate() error {
 		slo := &s.SLOs[i]
 		at := func(field ...any) []any { return append([]any{"slos", i}, field...) }
 
+		v.name(slo.Name, at("name"))
+		if names[slo.Name] {
+			v.errorf(at("name"), "duplicate SLO name %q", slo.Name)
+		}
+		names[slo.Name] = true
+
+		switch {
+		case slo.Objective == 0:
+			v.errorf(at("objective"), "is required: the target percentage of good events, e.g. 99.9")
+		case slo.Objective < 0 || slo.Objective >= 100:
+			v.errorf(at("objective"), "must be a percentage between 0 and 100 (exclusive), got %v", slo.Objective)
+		}
+
+		if slo.Window != "" {
+			if _, err := ParseDuration(slo.Window); err != nil {
+				v.errorf(at("window"), "%v", err)
+			} else if slo.Period() < MinWindow {
+				v.errorf(at("window"), "must be at least %s, got %s", FormatDuration(MinWindow), slo.Window)
+			}
+		}
+
+		v.sli(slo.SLI, at("sli"))
+		v.labels(slo.Labels, at("labels"))
+
