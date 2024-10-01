@@ -77,3 +77,45 @@ func (s *Service) validate() error {
 		v.sli(slo.SLI, at("sli"))
 		v.labels(slo.Labels, at("labels"))
 
+		a := slo.Alerting
+		if a.Name != "" && !labelNameRE.MatchString(a.Name) {
+			v.errorf(at("alerting", "name"), "must match %s, e.g. CheckoutAvailabilityBurn", labelNameRE)
+		}
+		v.labels(a.Page.Labels, at("alerting", "page", "labels"))
+		v.labels(a.Ticket.Labels, at("alerting", "ticket", "labels"))
+		if maps.Equal(a.RouteLabels(Page), a.RouteLabels(Ticket)) {
+			v.errorf(at("alerting"), "page and ticket labels must differ, or the two alerts cannot be told apart")
+		}
+	}
+	return errors.Join(v.errs...)
+}
+
+func (v *validator) name(name string, path []any) {
+	switch {
+	case name == "":
+		v.errorf(path, "is required")
+	case len(name) > maxNameLen:
+		v.errorf(path, "must be at most %d characters", maxNameLen)
+	case !nameRE.MatchString(name):
+		v.errorf(path, "must be lowercase letters, digits, '-' or '_', starting with a letter, got %q", name)
+	}
+}
+
+func (v *validator) sli(s SLI, path []any) {
+	switch {
+	case s.Good == "" && s.Errors == "":
+		v.errorf(path, "set either good or errors, plus total")
+	case s.Good != "" && s.Errors != "":
+		v.errorf(path, "set only one of good or errors")
+	case s.Good != "":
+		v.query(s.Good, sub(path, "good"))
+	default:
+		v.query(s.Errors, sub(path, "errors"))
+	}
+	if s.Total == "" {
+		v.errorf(sub(path, "total"), "is required")
+	} else {
+		v.query(s.Total, sub(path, "total"))
+	}
+}
+
