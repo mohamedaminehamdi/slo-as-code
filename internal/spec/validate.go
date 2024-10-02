@@ -119,3 +119,16 @@ func (v *validator) sli(s SLI, path []any) {
 	}
 }
 
+// query checks that q is a valid template that actually uses {{.window}}:
+// rendering it with two different windows must give two different queries.
+func (v *validator) query(q string, path []any) {
+	short, err := Render(q, 5*time.Minute)
+	if err != nil {
+		v.errorf(path, "invalid template: %v", err)
+		return
+	}
+	if long, _ := Render(q, time.Hour); short == long {
+		v.errorf(path, "must use the {{.window}} placeholder as its range, e.g. rate(http_requests_total[{{.window}}])")
+	}
+}
+
