@@ -132,3 +132,28 @@ func (v *validator) query(q string, path []any) {
 	}
 }
 
+func (v *validator) labels(ls map[string]string, path []any) {
+	keys := make([]string, 0, len(ls))
+	for k := range ls {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		switch {
+		case !labelNameRE.MatchString(k):
+			v.errorf(sub(path, k), "invalid label name: must match %s", labelNameRE)
+		case strings.HasPrefix(k, "__") || k == LabelService || k == LabelSLO:
+			v.errorf(sub(path, k), "label name is reserved")
+		}
+	}
+}
+
+// sub returns path extended by more, without aliasing path's backing array.
+func sub(path []any, more ...any) []any {
+	return append(path[:len(path):len(path)], more...)
+}
+
+func (s *Service) errorf(path []any, format string, args ...any) error {
+	return &FieldError{File: s.File, Line: s.line(path), Field: formatPath(path), Msg: fmt.Sprintf(format, args...)}
+}
+
